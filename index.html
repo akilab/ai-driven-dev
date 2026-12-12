@@ -1,0 +1,629 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI駆動開発の進め方</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #142b37;
+      --soft-ink: #49616c;
+      --teal: #086352;
+      --line: #c8d6d7;
+      --paper: #f3f7f5;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: var(--paper);
+      font: 1rem/1.75 "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif;
+    }
+    .wrap { width: min(100% - 2rem, 73rem); margin-inline: auto; }
+    header { background: #102f3a; color: #f5fffa; padding: 1.2rem 0 2.7rem; }
+    nav { display: flex; flex-wrap: wrap; gap: .4rem 1.6rem; font-size: .9rem; }
+    header a { color: #b5edd8; }
+    a { color: var(--teal); text-underline-offset: .23em; }
+    a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
+    h1 { font-size: clamp(2rem, 5.4vw, 4rem); margin: 1.4rem 0 .45rem; line-height: 1.2; }
+    h2 { margin: 0 0 .45rem; font-size: clamp(1.35rem, 3vw, 1.85rem); }
+    h3 { margin: 0; }
+    p { margin: .4rem 0 0; }
+    .subtitle { color: #c5ddd9; }
+    main { padding-block: 1.35rem 3rem; }
+    section + section { margin-top: 2.3rem; }
+    figure { margin: 0; }
+    figcaption { margin-top: .8rem; color: var(--soft-ink); }
+    .actor { color: var(--soft-ink); font-size: .85rem; }
+    .output { display: inline-block; padding: .14rem .5rem; background: #d8eee5; border-radius: .26rem; color: #154f42; }
+    .board.detail-board {
+      min-width: 36rem;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: 2.5rem repeat(var(--steps), minmax(3.6rem, auto));
+      row-gap: 2rem;
+      column-gap: 1.5rem;
+      padding: 0 1.25rem .45rem;
+      background: linear-gradient(90deg, #fdfaf2 50%, #edf6f4 50%);
+    }
+    .detail-board .human-title, .detail-board .human { grid-column: 1; }
+    .detail-board .ai-title, .detail-board .ai { grid-column: 2; }
+    .detail-nodes { display: contents; list-style: none; }
+    .detail-nodes > li::marker { content: ""; }
+    .detail-scroll { margin-top: .8rem; }
+    .action-guide { margin-top: 1.45rem; }
+    .action-guide ol { padding-left: 1.55rem; }
+    .action-guide li { margin-bottom: .85rem; padding-left: .3rem; }
+    .action-guide li::marker { color: var(--teal); font-weight: bold; }
+    .action-guide li p { margin-top: .16rem; }
+    .example { margin: .7rem 0 0; padding: .75rem 1rem; background: #e8f2ed; border-left: 3px solid #378277; }
+    @media (max-width: 38rem) {
+      .board.detail-board { min-width: 0; column-gap: .8rem; padding-inline: .5rem; }
+      .detail-board .node { font-size: .78rem; }
+      .detail-board .node small { font-size: .72rem; }
+    }
+    .detail-board .node {
+      grid-row: var(--step);
+      width: min(100%, 22rem);
+      padding: .3rem .55rem;
+    }
+    .detail-board .node small {
+      display: block;
+      color: var(--soft-ink);
+      font-size: .78rem;
+      font-weight: normal;
+    }
+    code { color: #155e54; overflow-wrap: anywhere; }
+    .notes { border-top: 1px solid var(--line); padding-top: 1.15rem; }
+    .stage-tool { margin-bottom: .75rem; }
+    .stage-notes { margin-top: .95rem; }
+    .return {
+      margin-top: 1rem;
+      border: 1px dashed #b17232;
+      border-radius: .55rem;
+      padding: .6rem .85rem;
+      background: #fff6e8;
+    }
+    .return a { color: #754616; font-weight: bold; }
+
+    @media print {
+      body, header { background: white; color: black; }
+      header { padding-block: 0; }
+      .subtitle { color: black; }
+      nav { display: none; }
+      figure { break-inside: avoid; }
+      .board.detail-board { min-width: 0; row-gap: 1.25rem; }
+    }
+
+    header { padding-bottom: 2rem; }
+    .workflow-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .7rem; }
+    #route-summary { color: var(--soft-ink); margin-bottom: .75rem; }
+    .route-picker { display: none; gap: .35rem; }
+    .interactive .route-picker { display: flex; flex-wrap: wrap; }
+    .route-picker button {
+      padding: .42rem .85rem;
+      font: inherit;
+      font-size: .84rem;
+      color: var(--ink);
+      background: white;
+      border: 1px solid #809d9f;
+      border-radius: .35rem;
+      cursor: pointer;
+    }
+    .route-picker [aria-pressed="true"] { color: white; background: #135d55; border-color: #135d55; }
+    .route-picker button:focus-visible, .board-scroll:focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; }
+    .board-scroll { overflow-x: auto; border: 1px solid #a9bfc1; border-radius: .65rem; background: white; }
+    .board {
+      position: relative;
+      min-width: 49rem;
+      display: grid;
+      grid-template-columns: 8rem repeat(2, minmax(0, 1fr));
+      grid-template-rows: 3rem repeat(11, 2.65rem);
+      column-gap: 2rem;
+      align-items: center;
+      padding: 0 2.25rem .65rem 0;
+      background: linear-gradient(90deg, #183944 8rem, #fdfaf2 8rem, #fdfaf2 55%, #edf6f4 55%);
+    }
+    .workflow .board { row-gap: 1rem; padding-bottom: 1.2rem; }
+    .artifact a { color: #154f42; }
+    .artifact-table { width: 100%; border-collapse: collapse; margin-top: .65rem; background: white; }
+    .artifact-table th, .artifact-table td {
+      text-align: left;
+      vertical-align: top;
+      padding: .55rem .7rem;
+      border-bottom: 1px solid var(--line);
+    }
+    .artifact-table thead { background: #dcefe6; }
+    .artifact-table tbody th { width: 34%; }
+    .artifact-table th small { display: block; color: var(--soft-ink); font-weight: normal; }
+    @media print {
+      .workflow .board { row-gap: .6rem; }
+    }
+    .board canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    .lane-title, .phase, .node { position: relative; z-index: 1; }
+    .lane-title { grid-row: 1; font-weight: bold; text-align: center; }
+    .human-title { grid-column: 2; }
+    .ai-title { grid-column: 3; }
+    .phase { grid-column: 1; color: white; align-self: start; padding: .25rem .65rem; border-top: 1px solid #739298; }
+    .phase a { color: white; font-weight: bold; font-size: .86rem; }
+    .phase small { display: block; color: #b5edd8; font-size: .7rem; }
+    .phase-1 { grid-row: 2; }
+    .phase-2 { grid-row: 6; }
+    .phase-3 { grid-row: 9; }
+    .node {
+      justify-self: center;
+      width: min(100%, 15rem);
+      text-align: center;
+      background: white;
+      border: 1px solid #76959b;
+      border-radius: .4rem;
+      padding: .17rem .35rem;
+      font-size: .84rem;
+      font-weight: 700;
+    }
+    .human { grid-column: 2; }
+    .ai { grid-column: 3; }
+    .decision-node { background: #fff0d8; border-color: #aa7840; }
+    .decision-node::before { content: "◆"; color: #8b511c; margin-right: .35rem; }
+    .artifact { background: #dcefe6; border-color: #619488; }
+    .artifact span { font-size: .7rem; margin-right: .4rem; color: #315e55; }
+    .terminal { width: 7rem; border-radius: 2rem; color: white; background: #183944; }
+    #problem { grid-row: 2; }
+    #questions { grid-row: 3; }
+    #intent { grid-row: 4; }
+    #brief-output { grid-row: 5; }
+    #options { grid-row: 6; }
+    #approval { grid-row: 7; }
+    #spec-output { grid-row: 8; }
+    #build { grid-row: 9; }
+    #evidence { grid-row: 10; }
+    #review { grid-row: 11; }
+    #merge { grid-row: 12; }
+    #revision { grid-row: 9; background: #fff0d8; border: 1px dashed #a86629; }
+    .board[data-active="main"] #revision { visibility: hidden; }
+    .board[data-active="return"] #merge, .board[data-active="return"] #evidence { opacity: .53; }
+    .flow-legend { display: flex; flex-wrap: wrap; gap: .2rem 1.35rem; font-size: .82rem; color: var(--soft-ink); }
+    @media print {
+      .route-picker { display: none !important; }
+      .board { min-width: 0; }
+      .phase { color: black; }
+      .phase a { color: black; }
+    }
+    .repo-tree {
+      margin: .75rem 0;
+      padding: .9rem 1rem;
+      border: 1px solid var(--line);
+      border-radius: .6rem;
+      background: white;
+    }
+    .repo-tree ul { list-style: none; margin: 0; padding-left: 1.1rem; }
+    .repo-tree ul ul { margin-left: .25rem; border-left: 1px solid #94b7b3; }
+    .repo-tree li { position: relative; padding-block: .1rem; }
+    .repo-tree li li::before {
+      content: "";
+      position: absolute;
+      top: .95em;
+      left: -1.1rem;
+      width: .8rem;
+      border-top: 1px solid #94b7b3;
+    }
+    .repo-tree strong > code { background: #dcefe6; padding: .08rem .3rem; border-radius: .2rem; }
+  </style>
+</head>
+<body id="top">
+  <header>
+    <div class="wrap">
+      <nav aria-label="資料の目次">
+        <a href="#top">表紙</a>
+        <a href="#about-ai-development">AI駆動開発とは</a>
+        <a href="#terms">用語</a>
+        <a href="#brief">01 企画相談</a>
+        <a href="#design">02 要件・設計</a>
+        <a href="#project-layout">フォルダ構成</a>
+        <a href="#implementation">03 実装・検証</a>
+          <a href="#aws-principles">AWSの10原則</a>
+      </nav>
+      <h1>AI駆動開発の進め方</h1>
+      <p class="subtitle">Claudeを使ったチーム開発の検討資料</p>
+    </div>
+  </header>
+  <main class="wrap">
+    <section id="about-ai-development">
+      <h2>AI駆動開発とは</h2>
+      <p>この資料では、AI駆動開発を、人が目的と制約を示し、AIが質問・調査・計画・実行を進め、人が重要な判断と成果の検証を担う進め方と定義します。</p>
+      <p>たとえば「調査の引き継ぎを楽にしたい」と伝えると、Claudeが現状を聞き、実現案と確認方法を提案します。チームが対象範囲と計画を確認し、Claudeが実装とテストを進め、チームが結果を確かめます。</p>
+      <p>AWSのAI-DLCは本番展開と運用までを含む方式です。この資料はその考え方を参考にした、ClaudeとGitLabで企画から変更の取り込みまでを試すためのチーム向け初案です。</p>
+      <p><a href="#aws-principles">AWS AI-DLCの10原則と、この資料への反映を見る</a></p>
+    </section>
+    <section class="workflow">
+      <div class="workflow-heading">
+        <h2>企画から検証まで</h2>
+        <div class="route-picker" role="group" aria-label="表示する経路">
+          <button type="button" data-route="main" aria-pressed="true">通常の流れ</button>
+          <button type="button" data-route="return" aria-pressed="false">仕様を見直す流れ</button>
+        </div>
+      </div>
+      <p id="route-summary" aria-live="polite">左上から開始。各段階の成果物を次のセッションへ渡します。</p>
+      <div class="board-scroll" tabindex="0" aria-label="開発フロー図。狭い画面では横にスクロールできます">
+        <div class="board">
+          <canvas aria-hidden="true"></canvas>
+          <div class="lane-title human-title">人・チーム</div>
+          <div class="lane-title ai-title">Claude</div>
+          <div class="phase phase-1"><a href="#brief">01 企画相談</a><small>Chat / Opus</small></div>
+          <div class="phase phase-2"><a href="#design">02 要件・設計</a><small>Code / Opus</small></div>
+          <div class="phase phase-3"><a href="#implementation">03 実装・検証</a><small>Code / Sonnet</small></div>
+          <div class="node human" id="problem">困りごとや新しい着想を話す</div>
+          <div class="node ai" id="questions">質問して価値と仮説を整理</div>
+          <div class="node human decision-node" id="intent">進める方向と次の検証を決める</div>
+          <div class="node ai artifact" id="brief-output"><span>成果物</span><a href="#brief-artifacts">project-brief.md</a></div>
+          <div class="node ai" id="options">調査して設計案を提示</div>
+          <div class="node human decision-node" id="approval">範囲・設計・完了条件を決める</div>
+          <div class="node ai artifact" id="spec-output"><span>成果物</span><a href="#design-artifacts">Spec・Steeringの構成</a></div>
+          <div class="node ai" id="build">実装・テスト</div>
+          <div class="node ai artifact" id="evidence"><span>成果物</span><a href="#implementation-artifacts">コード・テスト・MR</a></div>
+          <div class="node human decision-node" id="review">完了条件を確認</div>
+          <div class="node human terminal" id="merge">マージ</div>
+          <div class="node human revision" id="revision">未決の仕様を確認</div>
+        </div>
+      </div>
+      <p>以下の図は新機能を検討するときの進め方の例です。小さな修正や既存機能の変更では、Claudeが必要な工程と記録の深さを提案し、チームが影響とリスクを見て調整します。重要な判断と結果の確認は残します。</p>
+      <p class="flow-legend"><span>◆ チームの判断</span><span>実線：通常の流れ</span><span>破線：設計へ戻る流れ</span></p>
+    </section>
+    <section id="terms" class="notes">
+      <h2>この資料で使う用語</h2>
+      <table class="artifact-table">
+        <thead><tr><th scope="col">用語</th><th scope="col">何を意味するか</th><th scope="col">記録先</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">企画メモ（Project Brief）</th><td>誰にどんな価値を届けたいか。その背景、確認済みの事実・仮説、制約、次に確かめたいことを残す。</td><td><code>docs/brief/project-brief.md</code></td></tr>
+          <tr><th scope="row">Spec（仕様・設計・作業計画）</th><td>今回何を作り、どう実現し、何を確認すれば完了か。要件、設計、実装タスクをまとめた呼び方。</td><td><code>docs/spec/</code></td></tr>
+          <tr><th scope="row">Steering（チーム共通の開発方針）</th><td>どの機能でもClaudeに参照してほしいプロダクトの目的、技術選定、構成、実装規約、テスト手順。</td><td><code>docs/steering/</code></td></tr>
+          <tr><th scope="row">Boundary（操作範囲と承認条件）</th><td>Claudeに渡せるデータ、読み書きできる場所、実行できるコマンド、人の承認が要る操作。必要な制限は権限設定にも反映する。</td><td><code>案件の作業指示・権限設定</code></td></tr>
+          <tr><th scope="row">受け入れ条件</th><td>機能が完成したと判断できる、観察・検証可能な条件。正常時と必要な例外時の動作を書く。</td><td><code>docs/spec/requirements.md</code></td></tr>
+          <tr><th scope="row">MR（マージリクエスト）</th><td>変更を取り込む前に、差分と検証結果をチームでレビューするGitLab上の依頼。</td><td><code>GitLab</code></td></tr>
+        </tbody>
+      </table>
+    </section>
+    <section id="brief" class="notes">
+      <h2>01 企画相談</h2>
+      <p class="actor stage-tool">Claudeチャット / Opus</p>
+      <figure>
+        <div class="board-scroll detail-scroll" tabindex="0" aria-label="工程図。狭い画面では横にスクロールできます">
+          <div class="board detail-board" style="--steps: 4">
+            <canvas aria-hidden="true"></canvas>
+            <div class="lane-title human-title">人・チーム</div>
+            <div class="lane-title ai-title">Claude</div>
+            <ol class="detail-nodes">
+              <li class="node human" style="--step: 2">
+                <strong>企画のきっかけを話す</strong><small>困りごと、気になる顧客層、市場の変化、自社の強みなどから始める。</small>
+              </li>
+              <li class="node ai" style="--step: 3">
+                <strong>仮説と確かめ方を提案する</strong><small>誰にどんな価値がありそうか、何が確認済みで、何をまだ知らないかを整理する。</small>
+              </li>
+              <li class="node human decision-node" style="--step: 4">
+                <strong>進める方向と次の検証を決める</strong><small>利用者の調査や試作を続けるか、要件・設計に進むかを決める。</small>
+              </li>
+              <li class="node ai artifact" style="--step: 5">
+                <strong>企画メモをまとめる</strong><small>project-brief.md に合意事項と未決事項を残す。</small>
+              </li>
+            </ol>
+          </div>
+        </div>
+        <figcaption>業務改善も新規事業も、着想から仮説を整理し、次に何を確かめるかを企画メモに残す。</figcaption>
+      </figure>
+      <div class="action-guide">
+        <h3>担当者がやること</h3>
+        <ol>
+          <li><strong>企画のきっかけを伝える</strong><p>業務改善なら、直近の場面と現状の手順を話す。新規事業なら、気になる顧客層、市場の変化、自社の経験や資産など、出発点になった着想を話す。</p></li>
+          <li><strong>事実と仮説を整理する</strong><p>業務改善なら、作業頻度や影響、改善の目安を確認する。新規事業なら、誰が利用し誰が費用を負担するか、現在の代替手段、選ばれる理由を仮説にする。Claudeが示した仮説は、確かめた事実と区別して残す。</p></li>
+          <li><strong>最初に確かめることを選ぶ</strong><p>企画の成否を左右する未確認事項を選ぶ。たとえば候補顧客へのヒアリングで需要を確かめる、試作で使い方を確認する、既存業務の時間を測る。結果を見て、調査を続けるか、要件・設計に進むかを決める。</p></li>
+          <li><strong>企画メモを確認して渡す</strong><p>対象者、提供価値、確認済みの事実と仮説、既知の制約、次の検証と判断が書かれているか確認する。設計に進めると決めたら、案件のGitLabに企画メモを置く。</p></li>
+        </ol>
+        <blockquote class="example"><strong>Claudeへの最初の一言（業務改善）</strong><p>Proxyログの調査を引き継ぐとき、検索条件をメモに転記しています。直近の例を話すので、利用者・手順・影響・改善の目安について、一度に一つずつ聞いてください。合意したことと未確認のことを企画メモにまとめてください。</p></blockquote>
+        <blockquote class="example"><strong>Claudeへの最初の一言（新規事業）</strong><p>SOC運用の経験を活かし、自社で監視チームを持てない地域企業向けに新しいサービスを考えたいです。誰が使い、誰が費用を負担し、どんな価値なら選ばれそうかを一緒に仮説にしてください。最初に確かめるべき仮説と、その確かめ方も提案してください。</p></blockquote>
+      </div>
+      <div class="stage-notes" id="brief-artifacts">
+        <h3>この工程の成果物</h3>
+        <table class="artifact-table">
+          <thead><tr><th scope="col">ファイル・記録先</th><th scope="col">書くこと</th><th scope="col">記載例（Proxyログ調査の引き継ぎ）</th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><code>docs/brief/project-brief.md</code><small>企画メモ</small></th><td>着想の背景、対象者と提供価値、確認済みの事実と仮説、既知の制約、次に検証すること。</td><td>調査を引き継ぐアナリストが検索条件を再入力している。初回は、検索条件を再現できるようにしたい。共有方法は設計で決める。</td></tr>
+          </tbody>
+        </table>
+      </div>
+    <div class="stage-notes">
+      <h3>設計へ進む目安</h3>
+      <p>対象者、届けたい価値、次に試す範囲を説明でき、残る仮説は調査で確かめるか、試作の目的として扱うかをチームで合意できている。設計に進むと決めたら、メモを案件のGitLabリポジトリに置く。</p>
+    </div>
+
+    </section>
+    <section id="design" class="notes">
+      <h2>02 要件・設計</h2>
+      <p class="actor stage-tool">Claude Code / Opusを中心に使用</p>
+      <figure>
+        <div class="board-scroll detail-scroll" tabindex="0" aria-label="工程図。狭い画面では横にスクロールできます">
+          <div class="board detail-board" style="--steps: 5">
+            <canvas aria-hidden="true"></canvas>
+            <div class="lane-title human-title">人・チーム</div>
+            <div class="lane-title ai-title">Claude</div>
+            <ol class="detail-nodes">
+              <li class="node ai" style="--step: 2">
+                <strong>現状と選択肢を調べる</strong><small>既存コード・資料を調査し、必要な工程と未決事項を示す。</small>
+              </li>
+              <li class="node human decision-node" style="--step: 3">
+                <strong>初回の開発範囲を決める</strong><small>届ける機能と受け入れ条件を決める。</small>
+              </li>
+              <li class="node ai" style="--step: 4">
+                <strong>設計案を比較する</strong><small>変更の影響、実行権限、検証方法を示す。</small>
+              </li>
+              <li class="node human decision-node" style="--step: 5">
+                <strong>設計案を選ぶ</strong><small>重要な設計判断を行い、実装の方針を合意する。</small>
+              </li>
+              <li class="node ai artifact" style="--step: 6">
+                <strong>Specを整える</strong><small>要件・設計・タスクに反映し、必要な共通方針を残す。</small>
+              </li>
+            </ol>
+          </div>
+        </div>
+        <figcaption>企画メモを起点に、何を届け、どう作り、どう確かめるかを決める。</figcaption>
+      </figure>
+      <div class="action-guide">
+        <h3>担当者がやること</h3>
+        <ol>
+          <li><strong>調べてよい資料と範囲を伝える</strong><p>企画メモ、関連コード、既存の開発ルール、利用できるサンプルを渡す。閲覧・変更を許可する範囲を決め、根拠がある事実と未確認事項をClaudeに示してもらう。</p></li>
+          <li><strong>初回に届ける範囲と受け入れ条件を決める</strong><p>Claudeの選択肢を見て、優先する利用場面、対象外、正常時と例外時の期待結果を決める。受け入れ条件は、人が動作を確認できる表現にする。</p></li>
+          <li><strong>設計案の影響を比較する</strong><p>既存処理の再利用、変更範囲、データ・権限への影響、テスト方法をClaudeに並べてもらう。後から変えにくい点を確認し、採用案と理由を記録する。</p></li>
+          <li><strong>Specを別セッションで使える状態にする</strong><p>要件に受け入れ条件、設計に採用理由、タスクに着手順と確認方法があるかレビューする。重要な判断が残っている場合は、担当者と決める時点を明記する。</p></li>
+        </ol>
+      </div>
+      <div class="stage-notes" id="design-artifacts">
+        <h3>この工程の成果物</h3>
+        <table class="artifact-table">
+          <thead><tr><th scope="col">ファイル・記録先</th><th scope="col">書くこと</th><th scope="col">記載例（Proxyログ調査の引き継ぎ）</th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><code>docs/spec/requirements.md</code><small>要件と受け入れ条件</small></th><td>対象利用者、初回の範囲と対象外、正常時・例外時に期待する動作。</td><td>引き継ぎ先で同じ期間と検索条件を復元できる。リンクが無効なら理由を表示する。</td></tr>
+            <tr><th scope="row"><code>docs/spec/design.md</code><small>実現方法と採用理由</small></th><td>採用した構成、変更範囲、データ・権限の扱い、設計上の判断と検証方法。</td><td>URLに保存する項目を期限と検索条件に絞り、表示時に既存の閲覧権限を確認する。</td></tr>
+            <tr><th scope="row"><code>docs/spec/tasks.md</code><small>実装タスク</small></th><td>着手順、依存関係、変更する機能、タスクごとの完了条件と確認手順。</td><td>条件を保存する → 条件を復元する → 無効なリンクと権限不足のテストを追加する。</td></tr>
+            <tr><th scope="row"><code>docs/steering/</code><small>継続して使う共通方針・必要に応じて追加</small></th><td>製品の目的、技術選定、構成、実装規約、テスト手順。必要に応じて product.md、tech.md、structure.md、styleguide.md に分ける。</td><td>structure.md に検索条件の処理を置く場所を記録する。</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="stage-notes" id="project-layout">
+        <h3>プロジェクトの基本フォルダ構成</h3>
+        <p>実案件のGitLabリポジトリの構成例です。企画メモ・設計文書・実装を同じリポジトリで管理します。</p>
+        <figure class="repo-tree" aria-labelledby="repo-tree-root">
+          <strong id="repo-tree-root"><code>project/</code></strong>
+          <ul>
+            <li><code>README.md</code></li>
+            <li><code>CLAUDE.md</code></li>
+            <li><strong><code>docs/</code></strong>
+              <ul>
+                <li><strong><code>brief/</code></strong>
+                  <ul><li><code>project-brief.md</code></li></ul>
+                </li>
+                <li><strong><code>spec/</code></strong>
+                  <ul>
+                    <li><code>requirements.md</code></li>
+                    <li><code>design.md</code></li>
+                    <li><code>tasks.md</code></li>
+                  </ul>
+                </li>
+                <li><strong><code>steering/</code></strong>
+                  <ul>
+                    <li><code>product.md</code>・<code>tech.md</code></li>
+                    <li><code>structure.md</code>・<code>styleguide.md</code></li>
+                  </ul>
+                </li>
+              </ul>
+            </li>
+            <li><strong><code>src/</code></strong></li>
+            <li><strong><code>tests/</code></strong></li>
+          </ul>
+          <figcaption>Steeringの個別ファイルは必要なものから作ります。ソースとテストの配置は、案件の技術構成や既存リポジトリの慣例に合わせます。</figcaption>
+        </figure>
+        <table class="artifact-table">
+          <thead><tr><th scope="col">置き場所</th><th scope="col">何を置くか</th><th scope="col">いつ使うか</th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><code>README.md</code> / <code>CLAUDE.md</code></th><td>READMEは人向けの概要と入口。CLAUDE.mdにはClaude Codeが参照する共通指示と、関連文書の場所を書く。</td><td>最初にリポジトリを開くとき。</td></tr>
+            <tr><th scope="row"><code>docs/brief/</code></th><td>対象者、着想の背景、提供価値、未確認の仮説と検証方針。</td><td>①で作った企画メモを②に引き継ぐ。</td></tr>
+            <tr><th scope="row"><code>docs/spec/</code></th><td>今回の要件、設計、実装タスク。</td><td>②でチームが合意し、③の着手と検証に使う。</td></tr>
+            <tr><th scope="row"><code>docs/steering/</code></th><td>プロダクトの目的、技術選定、構成、実装・テストの共通方針。</td><td>②と③で参照し、次の変更にも引き継ぐ。</td></tr>
+            <tr><th scope="row"><code>src/</code> / <code>tests/</code></th><td>アプリケーションのソースとテストコード。</td><td>③で実装と検証を行い、差分をレビューする。</td></tr>
+          </tbody>
+        </table>
+      </div>
+    <div class="stage-notes">
+      <h3>実装へ渡す文書</h3>
+      <p><code>docs/spec/requirements.md</code> に要件と受け入れ条件、<code>design.md</code> に実現方法、<code>tasks.md</code> に作業単位と確認方法を残す。継続して使う共通方針は <code>docs/steering/</code> に記録する。</p>
+    </div>
+
+    </section>
+    <section id="implementation" class="notes">
+      <h2>03 実装・検証</h2>
+      <p class="actor stage-tool">Claude Codeの新しいセッション / Sonnet</p>
+      <figure>
+        <div class="board-scroll detail-scroll" tabindex="0" aria-label="工程図。狭い画面では横にスクロールできます">
+          <div class="board detail-board" style="--steps: 4">
+            <canvas aria-hidden="true"></canvas>
+            <div class="lane-title human-title">人・チーム</div>
+            <div class="lane-title ai-title">Claude</div>
+            <ol class="detail-nodes">
+              <li class="node ai" style="--step: 2">
+                <strong>SpecとSteeringを読む</strong><small>対象タスクを読み、実装計画と確認方法を提案する。</small>
+              </li>
+              <li class="node ai" style="--step: 3">
+                <strong>実装してテストする</strong><small>合意した範囲を変更し、受け入れ条件を確かめる。</small>
+              </li>
+              <li class="node ai artifact" style="--step: 4">
+                <strong>差分と検証結果を渡す</strong><small>マージリクエストにコードと確認結果をまとめる。</small>
+              </li>
+              <li class="node human decision-node" style="--step: 5">
+                <strong>完了条件を確認する</strong><small>差分と検証結果から、マージできるか判断する。</small>
+              </li>
+            </ol>
+          </div>
+        </div>
+        <figcaption>合意したSpecから着手し、検証結果を添えてレビューに出す。</figcaption>
+      </figure>
+      <div class="action-guide">
+        <h3>担当者がやること</h3>
+        <ol>
+          <li><strong>新しいセッションに最初のタスクを渡す</strong><p>合意済みのSpec、チームの共通方針、着手するタスク、操作できる範囲を伝える。Claudeに実装計画・完了条件・確認方法を示してもらい、着手範囲を確認する。</p></li>
+          <li><strong>途中で判断が要るかを見分ける</strong><p>期待動作の変更や新しい権限が必要になったら、影響と選択肢をClaudeに示してもらう。人が決め、Specを更新してから続ける。</p></li>
+          <li><strong>完了条件と検証結果を照合する</strong><p>MRで各条件について実行したテストと結果を確認する。確認できなかった項目があれば、追加検証や修正を依頼する。</p></li>
+        </ol>
+      </div>
+      <div class="stage-notes" id="implementation-artifacts">
+        <h3>この工程の成果物</h3>
+        <table class="artifact-table">
+          <thead><tr><th scope="col">ファイル・記録先</th><th scope="col">書くこと</th><th scope="col">記載例（Proxyログ調査の引き継ぎ）</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">アプリケーションのソース<small>ファイル名と配置は設計・案件の構成に従う</small></th><td>Specで合意した動作を実装する差分。</td><td>検索条件を保存し、共有先で権限を確かめてから復元する処理。</td></tr>
+            <tr><th scope="row">テストコード<small>既存のテスト構成に合わせて追加・更新</small></th><td>受け入れ条件と、変更によって壊れやすい既存動作の確認。</td><td>正常なリンクで条件を復元でき、無効なリンクや権限不足では拒否されることを確認する。</td></tr>
+            <tr><th scope="row">GitLabのマージリクエスト<small>検証結果の記録</small></th><td>変更概要、対応した受け入れ条件、実施したテストと結果、未確認の項目。</td><td>正常・無効・権限不足の３ケースの結果と、未確認の環境を記載する。</td></tr>
+          </tbody>
+        </table>
+      </div>
+    <div class="stage-notes">
+      <h3>仕様の判断が必要になったら</h3>
+      <p class="return"><a href="#design">↶ 02 要件・設計へ戻る</a> → 人が判断 → Spec更新 → 実装再開</p>
+      <p>実装セッションから設計の判断に戻る。人が仕様を決め、Specと必要なタスクを更新してから実装を再開する。</p>
+    </div>
+
+    </section>
+    <section id="aws-principles" class="notes">
+      <h2>参考情報｜AWS AI-DLCの10原則</h2>
+      <p>AWSが提案するAI駆動開発ライフサイクル（AI-DLC）の10原則を要約したものです。この資料の３段階の進め方を、案件に合わせて調整するときに参照します。</p>
+      <ol class="action-guide">
+        <li><strong>開発方法を再設計する</strong><p>AIの実行速度に合わせ、工程とフィードバックの頻度を見直す。</p></li>
+        <li><strong>AIから問いかける</strong><p>人が目的を示し、AIが質問と選択肢を出し、人が重要な判断を行う。</p></li>
+        <li><strong>設計手法を工程に組み込む</strong><p>設計やテストの手法を、計画とタスク分解にも活用する。</p></li>
+        <li><strong>AIの能力に合わせる</strong><p>任せる範囲を調整し、判断・監督・検証の責任は人が持つ。</p></li>
+        <li><strong>複雑なシステム開発に対応する</strong><p>チーム間の調整、連携、拡張性、設計上の利害調整を扱う。</p></li>
+        <li><strong>人の確認に役立つものを残す</strong><p>ユーザーストーリーやリスク記録など、認識合わせとリスク管理に効く成果物を活かす。</p></li>
+        <li><strong>慣れた考え方を活かして移行する</strong><p>短い反復など、既存の開発経験を手掛かりに新しい進め方を導入する。</p></li>
+        <li><strong>役割と責任を整理する</strong><p>調整を簡潔にし、人の監督・検証・意思決定の責任を明確にする。</p></li>
+        <li><strong>工程と引き継ぎを減らす</strong><p>作業を連続させ、手戻りを防ぐ重要な判断点に人の確認を置く。</p></li>
+        <li><strong>作業に合わせて工程を変える</strong><p>新規開発や不具合修正の内容に応じてAIが工程を提案し、人が深さを調整する。</p></li>
+      </ol>
+      <h3>この資料への反映</h3>
+      <table class="artifact-table">
+        <thead><tr><th scope="col">確認した観点</th><th scope="col">AWSの参照箇所</th><th scope="col">チーム向けの進め方</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">AIが進め、人が判断する</th><td>原則2・4</td><td>各工程でClaudeが質問・調査・実行計画を提案し、チームは重要な判断と成果の確認を担う。</td></tr>
+          <tr><th scope="row">変更に応じて進め方を変える</th><td>原則9・10</td><td>３段階は新機能向けの例。小さな変更では、合意した範囲で文書やセッションの分け方を簡略化できる。</td></tr>
+          <tr><th scope="row">重要な論点を設計と検証につなげる</th><td>原則3・5・6・8</td><td>複数チームやシステムにまたがる変更では、影響・リスク・責任者を確認し、設計判断と検証方法を残す。</td></tr>
+          <tr><th scope="row">チーム向けに調整した範囲</th><td>原則1・7／方式定義書 第III章</td><td>企画メモ、Spec、Steering、Claudeのモデル選択、GitLabはこの資料の運用例。本番展開と運用は別途扱う。</td></tr>
+        </tbody>
+      </table>
+      <h3 class="stage-notes">進め方に迷ったとき</h3>
+      <ul>
+        <li><strong>要件が曖昧で実装に進めない</strong><p>原則2・4。Claudeに質問と選択肢を出してもらい、人が判断してSpecに反映する。</p></li>
+        <li><strong>小さな修正でも同じ文書が要るか</strong><p>原則9・10。影響と受け入れ条件を確認し、修正規模に合ったレビューと記録にする。</p></li>
+        <li><strong>既存のレビューを省けるか</strong><p>原則6・9。認識合わせやリスク低減に効く確認を残し、重複する手順を見直す。</p></li>
+      </ul>
+      <p>出典：<a href="https://prod.d13rzhkk8cj2z0.amplifyapp.com/aidlc.pdf#page=1">AWSの方式定義書（第II章、PDF）</a> ／ <a href="https://aws.amazon.com/blogs/devops/open-sourcing-adaptive-workflows-for-ai-driven-development-life-cycle-ai-dlc/">案件に応じて工程を調整するAWSの解説</a></p>
+    </section>
+    <section class="notes">
+      <h2>この資料について</h2>
+      <p>人が目的と重要な判断を担い、Claudeが調査・質問・文書化を進める。実案件では、企画メモ・設計・実装を案件のGitLabリポジトリで共有する。</p>
+      <p>検討内容の原文はリポジトリの <code>docs/development-workflow.md</code> を参照。</p>
+    </section>
+  </main>
+  <script>
+    const board = document.querySelector(".board");
+    const routeButtons = document.querySelectorAll("[data-route]");
+    const summary = document.querySelector("#route-summary");
+    const mainRoute = ["problem", "questions", "intent", "brief-output", "options",
+      "approval", "spec-output", "build", "evidence", "review", "merge"];
+
+    function drawBoard(target, nodes, showReturn = false) {
+      const canvas = target.querySelector("canvas");
+      const ctx = canvas.getContext("2d");
+      const frame = canvas.getBoundingClientRect();
+      if (!ctx || !frame.width || !frame.height) return;
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.round(frame.width * dpr);
+      canvas.height = Math.round(frame.height * dpr);
+      ctx.scale(canvas.width / frame.width, canvas.height / frame.height);
+
+      function point(node, edge) {
+        const box = node.getBoundingClientRect();
+        return [box.left + box.width / 2 - frame.left, box[edge] - frame.top];
+      }
+
+      function connect(points, accent = false) {
+        ctx.strokeStyle = ctx.fillStyle = accent ? "#9b571d" : "#2c6b66";
+        ctx.lineWidth = accent ? 3 : 2;
+        ctx.setLineDash(accent ? [6, 4] : []);
+        ctx.beginPath();
+        ctx.moveTo(...points[0]);
+        for (const vertex of points.slice(1)) ctx.lineTo(...vertex);
+        ctx.stroke();
+        const [x, y] = points.at(-1);
+        const [px, py] = points.at(-2);
+        const angle = Math.atan2(y - py, x - px);
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(angle);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(-7, -4);
+        ctx.lineTo(-7, 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      for (let i = 1; i < nodes.length; i++) {
+        const start = point(nodes[i - 1], "bottom");
+        const end = point(nodes[i], "top");
+        const middle = (start[1] + end[1]) / 2;
+        connect(start[0] === end[0] ? [start, end] :
+          [start, [start[0], middle], [end[0], middle], end]);
+      }
+      if (showReturn) {
+        const build = point(document.getElementById("build"), "bottom");
+        const revision = point(document.getElementById("revision"), "bottom");
+        const approval = point(document.getElementById("approval"), "bottom");
+        const below = Math.max(build[1], revision[1]) + 8;
+        connect([build, [build[0], below], [revision[0], below], revision], true);
+        connect([point(document.getElementById("revision"), "top"), approval], true);
+      }
+    }
+
+    const overviewNodes = mainRoute.map(id => document.getElementById(id));
+    const details = [...document.querySelectorAll(".detail-board")];
+    function drawOverview() {
+      drawBoard(board, overviewNodes, board.dataset.active === "return");
+    }
+    function redraw() {
+      drawOverview();
+      details.forEach(detail => drawBoard(detail, [...detail.querySelectorAll(".node")]));
+    }
+
+    if (board.querySelector("canvas").getContext("2d")) {
+      document.documentElement.classList.add("interactive");
+      board.dataset.active = "main";
+      routeButtons.forEach(button => {
+        button.addEventListener("click", () => {
+          board.dataset.active = button.dataset.route;
+          routeButtons.forEach(item => item.setAttribute("aria-pressed", String(item === button)));
+          summary.textContent = button.dataset.route === "return"
+            ? "実装中に仕様が未決と分かったらチームへ戻し、設計判断とSpecを更新して再開します。"
+            : "左上から開始。各段階の成果物を次のセッションへ渡します。";
+          drawOverview();
+        });
+      });
+      redraw();
+      window.addEventListener("resize", redraw);
+      window.addEventListener("beforeprint", redraw);
+      window.addEventListener("afterprint", redraw);
+      if ("ResizeObserver" in window) {
+        const observer = new ResizeObserver(redraw);
+        [board, ...details].forEach(diagram => observer.observe(diagram));
+      }
+      if (document.fonts) document.fonts.ready.then(redraw);
+    }
+  </script>
+</body>
+</html>

@@ -2,6 +2,10 @@
 
 Claudeを使ったチーム開発の進め方を検討するリポジトリです。企画から実装・検証までの引き継ぎ方を整理し、実案件で試しながら更新します。
 
-- [開発フローの初案](docs/development-workflow.md)
+- [開発フローを見る（HTML）](index.html)
+- [検討内容を読む（Markdown）](docs/development-workflow.md)
+- [Claude Codeのスキルとサブエージェントの導入](docs/subagents.md)
 
 この検討はGitHubで行い、実案件の成果物は案件ごとのGitLabプロジェクトで共有します。
+
+リポジトリ直下の `index.html` は単体で取得してブラウザで開けます。全体図、各段階の詳細、表示用CSSは同じファイルに入っています。フローの変更を確定したら、検討メモとHTMLの両方に反映します。
